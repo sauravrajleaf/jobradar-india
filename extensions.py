@@ -79,9 +79,9 @@ def normalize(provider,token,company,title,loc,mode,desc,url,posted=None,career=
     key=identifier or hashlib.sha256(url.encode()).hexdigest()[:24]
     return dict(id=f"{provider}:{token}:{key}",company=company,title=title,location=loc or "Not stated",
       mode=work,eligibility=elig,geoEvidence=evidence,experience=exp,low=low,high=high,
-      expEvidence=exp_evidence,skills=skills,url=url,career=career or "",posted=date(posted),
+      expEvidence=exp_evidence,skills=skills,skillScanVersion=2,skillDataAvailable=bool(desc.strip()),url=url,career=career or "",posted=date(posted),
       dateKind=date_kind if date(posted) else None,updated=None,firstSeen=TODAY(),provider=provider,
-      stale=False,sourceName=source or "Employer career page",directEmployer=provider!="jobicy",compensation=extract(provider,pay_data or {},desc))
+      stale=False,sourceName=source or "Employer career page",directEmployer=provider!="jobicy",compensation=extract(provider,pay_data or {},desc),compensationScanVersion=2)
 
 def workday(company,token):
     tenant,shard,site=token.split(".",2)

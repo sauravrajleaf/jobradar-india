@@ -7,8 +7,8 @@ SYMBOLS={"₹":"INR","€":"EUR","£":"GBP","US$":"USD","CA$":"CAD","C$":"CAD","
 CUR=r"(?:INR|USD|EUR|GBP|CAD|AUD|SGD|AED|JPY|CHF|NZD|HKD|BRL|MXN|PLN|SEK|NOK|DKK|ZAR|PHP|IDR|MYR|THB|CNY|KRW|ILS|US\$|CA\$|AU\$|C\$|A\$|S\$|₹|€|£|\$|Rs\.?)"
 NUM=r"(?:\d{1,3}(?:,\d{2,3})+|\d+)(?:\.\d+)?"
 SCALE=r"(?:LPA|lakhs?|lacs?|crores?|cr|L|k|m|million|thousand)"
-CONTEXT=re.compile(r"\b(?:salary|compensation|base pay|base salary|annual pay|pay range|pay band|hourly rate|remuneration|CTC|package|stipend|pay transparency)\b",re.I)
-EXCLUDED=re.compile(r"\b(?:sign.on|signing|referral|relocation|allowance|reimbursement|budget|benefit|bonus|equity|stock|RSU|options|funding|revenue)\b",re.I)
+CONTEXT=re.compile(r"\b(?:salary|compensation|base pay|base salary|annual pay|pay range|pay band|hourly rate|remuneration|CTC|package|pay transparency)\b",re.I)
+EXCLUDED=re.compile(r"\b(?:sign.on|signing|referral|relocation|allowance|reimbursement|budget|benefit|bonus|equity|stock|RSU|options|funding|revenue|stipend|equipment|desk setup|one.time|wellness|home office)\b",re.I)
 RANGE=re.compile(rf"(?P<c1>{CUR})?\s*(?P<n1>{NUM})\s*(?P<s1>{SCALE})?\s*(?:[-–—−]|\bto\b)\s*(?P<c2>{CUR})?\s*(?P<n2>{NUM})\s*(?P<s2>{SCALE})?\s*(?P<c3>{CUR})?(?![\w,.])",re.I)
 SINGLE=re.compile(rf"(?P<c1>{CUR})\s*(?P<n1>{NUM})\s*(?P<s1>{SCALE})?(?![\w,.])|(?P<n2>{NUM})\s*(?P<s2>LPA|lakhs?|lacs?)\b",re.I)
 
@@ -85,7 +85,8 @@ def text_bands(description):
             if not (CONTEXT.search(near) or heading or re.search(r"\bLPA\b",m.group(),re.I)): continue
             last_context=list(CONTEXT.finditer(before)); last_excluded=list(EXCLUDED.finditer(before))
             if last_excluded and (not last_context or last_excluded[-1].start()>last_context[-1].start()): continue
-            if re.match(r"\s*(?:%|percent|bonus|equity|stock|RSU|allowance)",line[m.end():],re.I): continue
+            if re.match(r"\s*(?:\([^)]{1,20}\)\s*)?(?:%|percent|bonus|equity|stock|RSU|allowance|stipend|reimbursement|credit)",line[m.end():],re.I): continue
+            if re.search(r"\b(?:equipment|desk setup|home office|wellness|one.time|stipend|reimbursement)\b",near,re.I) and not re.search(r"\b(?:base salary|annual salary|monthly salary|salary range|CTC)\b",near,re.I): continue
             cs=[currency(g.get(k)) for k in ("c1","c2","c3") if g.get(k)]
             scales=[g.get("s1") or "",g.get("s2") or ""]
             cur=next((v for v in cs if v and v!="$ (unspecified)"),cs[0] if cs else "")

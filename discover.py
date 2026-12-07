@@ -180,7 +180,14 @@ def main():
     for j in old["jobs"]: cached[board_of(j)].append(j)
 
     active=active_keys(items,health)
-    refresh=due_keys(active,health,now)
+    # Revisit boards with legacy rows ahead of ordinary refreshes after schema
+    # upgrades. Failed boards keep their cooldown; cap all work as before.
+    backfill=[k for k in active if any(j.get("compensationScanVersion")!=2 or j.get("skillScanVersion")!=2 for j in cached.get(k,[]))
+              and (health.get(k,{}).get("status")!="Failed" or now-health[k].get("last_checked",0)>=DAY)]
+    backfill.sort(key=lambda k:(health.get(k,{}).get("last_checked",0),k))
+    refresh=backfill[:REFRESH_BATCH]
+    remaining=[k for k in active if k not in set(refresh)]
+    refresh+=due_keys(remaining,health,now,budget=REFRESH_BATCH-len(refresh))
     discovery=discover_keys(items,active,health,now)
     selected=list(dict.fromkeys(refresh+discovery))
     print(f"Directory {len(directory)} boards; {len(items)} total candidates; {len(refresh)} due refreshes, {len(discovery)} discovery probes")
@@ -223,7 +230,7 @@ def main():
     health={k:v for k,v in health.items() if k in items}
     state["boards"]=health
     tiers=Counter(health.get(k,{}).get("priority","other") for k in active if health.get(k,{}).get("status")=="OK")
-    stats=dict(directoryCandidates=len(directory),secondaryCandidates=len(extra),totalCandidates=len(items),
+    stats=dict(backfillBoards=len(backfill),salaryScanned=sum("compensation" in j for j in unique.values()),salaryPending=sum("compensation" not in j for j in unique.values()),directoryCandidates=len(directory),secondaryCandidates=len(extra),totalCandidates=len(items),
         checked=len(health),verified=sum(bool(h.get("last_success")) for h in health.values()),
         active=len(active),activeHealthy=sum(health.get(k,{}).get("status")=="OK" for k in active),
         activeLimit=MAX_ACTIVE,attemptedThisRun=len(selected),successThisRun=success,failedThisRun=failed,

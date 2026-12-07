@@ -34,3 +34,8 @@ class CompensationTests(unittest.TestCase):
         self.assertEqual(extract("greenhouse",{},"Salary INR 300000")[0]["period"],"unspecified")
     def test_invalid_range(self):
         self.assertEqual(extract("lever",{"salaryRange":{"min":500,"max":100,"currency":"USD","interval":"year"}},""),[])
+
+    def test_equipment_not_salary(self):
+        self.assertEqual(extract("greenhouse",{},"Equipment; we'll provide you with the equipment you need to be successful and a one-time $500 (USD) stipend for your initial office/desk setup"),[])
+    def test_heading_stipend(self):
+        self.assertEqual(extract("greenhouse",{},"Compensation\nOne-time USD 500 equipment stipend"),[])
