@@ -23,6 +23,10 @@ jobs:
           python-version: '3.12'
       - name: Test filters
         run: python -m unittest -v
+      - name: Validate dashboard JavaScript
+        run: |
+          python -c "from pathlib import Path; s=Path('site/index.html').read_text(); Path('/tmp/jobradar-dashboard.js').write_text(s.rsplit('<script>',1)[1].split('</script>',1)[0])"
+          node --check /tmp/jobradar-dashboard.js
       - name: Fetch public career feeds
         run: python discover.py
       - name: Preserve first-seen dates for next run
