@@ -12,6 +12,7 @@ import urllib.robotparser
 from html.parser import HTMLParser
 from urllib.parse import urlparse, urljoin, quote, urlencode
 from pathlib import Path
+from compensation import extract
 from crawl import ROLE, EXCLUDE, INDIA, clean, date, geography, experience, SKILLS, TODAY, safe_url, fetch as ats_fetch
 
 ROOT=Path(__file__).resolve().parent
@@ -67,7 +68,7 @@ def match_title(title):
 def prefilter(title,loc,remote=False):
     return match_title(title) and bool(INDIA.search(loc or "") or remote or re.search(r"remote|worldwide|global|anywhere",loc or "",re.I))
 
-def normalize(provider,token,company,title,loc,mode,desc,url,posted=None,career=None,identifier=None,source=None,date_kind="Posted"):
+def normalize(provider,token,company,title,loc,mode,desc,url,posted=None,career=None,identifier=None,source=None,date_kind="Posted",pay_data=None):
     if not match_title(title) or not safe_url(url): return None
     desc=clean(desc or "")
     work,elig,evidence=geography(loc,mode,desc)
@@ -80,7 +81,7 @@ def normalize(provider,token,company,title,loc,mode,desc,url,posted=None,career=
       mode=work,eligibility=elig,geoEvidence=evidence,experience=exp,low=low,high=high,
       expEvidence=exp_evidence,skills=skills,url=url,career=career or "",posted=date(posted),
       dateKind=date_kind if date(posted) else None,updated=None,firstSeen=TODAY(),provider=provider,
-      stale=False,sourceName=source or "Employer career page",directEmployer=provider!="jobicy")
+      stale=False,sourceName=source or "Employer career page",directEmployer=provider!="jobicy",compensation=extract(provider,pay_data or {},desc))
 
 def workday(company,token):
     tenant,shard,site=token.split(".",2)
@@ -192,7 +193,7 @@ def jobicy(company,token):
         if urlparse(url).netloc not in ("jobicy.com","www.jobicy.com"): continue
         j=normalize("jobicy",token,row.get("companyName") or "Unknown employer",row.get("jobTitle",""),location,
                     "remote",row.get("jobDescription") or row.get("jobExcerpt") or "",url,row.get("pubDate"),
-                    "",row.get("id"),"Jobicy",date_kind="Published on Jobicy")
+                    "",row.get("id"),"Jobicy",date_kind="Published on Jobicy",pay_data=row)
         if j: jobs.append(j)
     return jobs,len(rows)
 
@@ -241,7 +242,7 @@ def structured_job(company,token,page,root,url):
     remote="remote" if str(page.get("jobLocationType","")).upper()=="TELECOMMUTE" else ""
     joburl=urljoin(url,page.get("url") or url)
     if urlparse(joburl).netloc!=urlparse(root).netloc: return None
-    return normalize("custom",token,company,title,join_text(*locs),remote,page.get("description",""),joburl,page.get("datePosted"),root)
+    return normalize("custom",token,company,title,join_text(*locs),remote,page.get("description",""),joburl,page.get("datePosted"),root,pay_data=page)
 
 def ats_link(url):
     p=urlparse(url); host=p.netloc.lower(); bits=[x for x in p.path.split("/") if x]

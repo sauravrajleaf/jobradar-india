@@ -9,6 +9,7 @@ import time
 import urllib.request
 import urllib.error
 from pathlib import Path
+from compensation import extract
 
 ROOT = Path(__file__).resolve().parent
 UTC = dt.timezone.utc
@@ -70,7 +71,7 @@ def normalize(provider,company,token,j):
         title=j.get('title',''); loc=(j.get('location') or {}).get('name') or '; '.join(dict.fromkeys(filter(None,[x.get('name') for x in (j.get('offices') or [])])))
         desc=clean(j.get('content','')); workplace=''; url=j.get('absolute_url'); posted=date(j.get('first_published')); updated=date(j.get('updated_at')); key=j.get('id'); career=f'https://job-boards.greenhouse.io/{token}'
     elif provider=='lever':
-        c=j.get('categories') or {}; title=j.get('text',''); loc='; '.join(dict.fromkeys(filter(None,[c.get('location'),*(c.get('allLocations') or [])]))); workplace=j.get('workplaceType') or ''; desc='\n'.join([j.get('descriptionPlain') or clean(j.get('description')), *[clean(x.get('text'))+'\n'+clean(x.get('content')) for x in j.get('lists',[])],j.get('additionalPlain') or '']); url=j.get('hostedUrl'); posted=date(j.get('createdAt')); updated=None; key=j.get('id'); career=f'https://jobs.lever.co/{token}'
+        c=j.get('categories') or {}; title=j.get('text',''); loc='; '.join(dict.fromkeys(filter(None,[c.get('location'),*(c.get('allLocations') or [])]))); workplace=j.get('workplaceType') or ''; desc='\n'.join([j.get('descriptionPlain') or clean(j.get('description')), *[clean(x.get('text'))+'\n'+clean(x.get('content')) for x in j.get('lists',[])],j.get('additionalPlain') or '',clean(j.get('salaryDescription',''))]); url=j.get('hostedUrl'); posted=date(j.get('createdAt')); updated=None; key=j.get('id'); career=f'https://jobs.lever.co/{token}'
     else:
         title=j.get('title',''); loc='; '.join(dict.fromkeys(filter(None,[j.get('location'),*[x.get('location') for x in j.get('secondaryLocations',[])]]))); workplace=j.get('workplaceType') or ('remote' if j.get('isRemote') else ''); desc=j.get('descriptionPlain') or clean(j.get('descriptionHtml')); url=j.get('jobUrl'); posted=date(j.get('publishedAt')); updated=None; key=j.get('id') or (url or '').rstrip('/').split('/')[-1]; career=f'https://jobs.ashbyhq.com/{token}'
         if j.get('isListed') is False: return None
@@ -80,7 +81,7 @@ def normalize(provider,company,token,j):
     exp,low,high,evidence=experience(title,desc)
     if exp=='Outside': return None
     skills=[s for s,p in SKILLS.items() if re.search(p,title+' '+desc,re.I)]
-    return dict(id=f'{provider}:{token}:{key}',company=company,title=title,location=loc or 'Not stated',mode=mode,eligibility=eligible,geoEvidence=geo_evidence,experience=exp,low=low,high=high,expEvidence=evidence,skills=skills,url=url,career=career,posted=posted,dateKind=('Last published' if provider=='ashby' else 'Posted') if posted else None,updated=updated,firstSeen=TODAY(),provider=provider,stale=False)
+    return dict(id=f'{provider}:{token}:{key}',company=company,title=title,location=loc or 'Not stated',mode=mode,eligibility=eligible,geoEvidence=geo_evidence,experience=exp,low=low,high=high,expEvidence=evidence,skills=skills,url=url,career=career,posted=posted,dateKind=('Last published' if provider=='ashby' else 'Posted') if posted else None,updated=updated,firstSeen=TODAY(),provider=provider,stale=False,compensation=extract(provider,j,desc))
 
 def get(url):
     req=urllib.request.Request(url,headers={'User-Agent':'IndiaJobRadar/1.0 (public job boards; low frequency)','Accept':'application/json'})
@@ -97,7 +98,7 @@ def get(url):
             time.sleep(2)
 def fetch(provider,company,token):
     if provider=='greenhouse': data=get(f'https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true')['jobs']
-    elif provider=='ashby': data=get(f'https://api.ashbyhq.com/posting-api/job-board/{token}')['jobs']
+    elif provider=='ashby': data=get(f'https://api.ashbyhq.com/posting-api/job-board/{token}?includeCompensation=true')['jobs']
     else:
         data=[]
         for offset in range(0,20000,100):
