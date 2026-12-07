@@ -21,6 +21,7 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 from extensions import fetch, extra_catalog, PROVIDERS as EXTRA_PROVIDERS
+from job_profile import annotate_duplicates,fx_rates
 
 ROOT = Path(__file__).resolve().parent
 DIRECTORY = "https://raw.githubusercontent.com/fyrosofttech/lastroundai-hiring-data/main/ats-directory/lastroundai-ats-company-directory-2026-08.csv"
@@ -182,7 +183,7 @@ def main():
     active=active_keys(items,health)
     # Revisit boards with legacy rows ahead of ordinary refreshes after schema
     # upgrades. Failed boards keep their cooldown; cap all work as before.
-    backfill=[k for k in active if any(j.get("compensationScanVersion")!=2 or j.get("skillScanVersion")!=2 for j in cached.get(k,[]))
+    backfill=[k for k in active if any(j.get("compensationScanVersion")!=2 or j.get("skillScanVersion")!=2 or j.get("profileScanVersion")!=1 for j in cached.get(k,[]))
               and (health.get(k,{}).get("status")!="Failed" or now-health[k].get("last_checked",0)>=DAY)]
     backfill.sort(key=lambda k:(health.get(k,{}).get("last_checked",0),k))
     refresh=backfill[:REFRESH_BATCH]
@@ -236,7 +237,7 @@ def main():
         activeLimit=MAX_ACTIVE,attemptedThisRun=len(selected),successThisRun=success,failedThisRun=failed,
         discoveredThisRun=len(discovery),tiers=dict(tiers),providerHealth={p:sum(s["provider"]==p and s["status"]=="OK" for s in statuses) for p in sorted(PROVIDERS)},directoryError=state.get("directory_error",""),
         lastRun=now_iso(now))
-    payload=dict(kind="crawl",updatedAt=now_iso(now),jobs=list(unique.values()),
+    payload=dict(kind="crawl",updatedAt=now_iso(now),jobs=annotate_duplicates(list(unique.values())),fx=fx_rates(old.get("fx")),
                  sources=sorted(statuses,key=lambda s:(s["company"].lower(),s["provider"])),discovery=stats)
     dump(STATE,state)
     dump(ACTIVE,[dict(items[k],priority=health.get(k,{}).get("priority","other")) for k in active])

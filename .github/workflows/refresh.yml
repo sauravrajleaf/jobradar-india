@@ -29,11 +29,25 @@ jobs:
           node --check /tmp/jobradar-dashboard.js
       - name: Fetch public career feeds
         run: python discover.py
+      - name: Optional personal job alerts
+        continue-on-error: true
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          SMTP_HOST: ${{ secrets.SMTP_HOST }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
+          ALERT_EMAIL: ${{ secrets.ALERT_EMAIL }}
+          ALERT_SKILLS: ${{ vars.ALERT_SKILLS }}
+          ALERT_MIN_MATCHES: ${{ vars.ALERT_MIN_MATCHES }}
+          ALERT_YOE: ${{ vars.ALERT_YOE }}
+        run: python alerts.py
       - name: Preserve first-seen dates for next run
         run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site/jobs.js source_health.json active_sources.json
+          if [ -f alert_state.json ]; then git add alert_state.json; fi
           if [ -f directory.csv ]; then git add directory.csv; fi
           if [ -f secondary_directory.json ]; then git add secondary_directory.json; fi
           if ! git diff --cached --quiet; then

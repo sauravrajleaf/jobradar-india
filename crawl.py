@@ -10,6 +10,7 @@ import urllib.request
 import urllib.error
 from pathlib import Path
 from compensation import extract
+from job_profile import EXTRA_SKILLS, evidence as profile_evidence, employment
 
 ROOT = Path(__file__).resolve().parent
 UTC = dt.timezone.utc
@@ -34,7 +35,9 @@ ROLE = re.compile(r'\b(software|backend|back.end|front.end|frontend|full.stack|f
 EXCLUDE = re.compile(r'\b(staff|principal|director|manager|architect|intern|internship|lead|head|distinguished|qa|sdet|test engineer|quality assurance|sales|solutions engineer|customer success|support engineer|recruiter)\b',re.I)
 EXP = re.compile(r'(?<![\d.])(\d{1,2})\s*\+?\s*(?:(?:[-–—]|\bto\b)\s*(\d{1,2})\s*\+?\s*)?\s*(?:years?|yrs?)(?:\s*\+)?\b',re.I)
 SKILLS = {'Java':r'\bjava\b|\bj2ee\b|\bjvm\b','Spring Boot':r'\bspring[ -]?boot\b','Node.js':r'\bnode\.?js\b','React':r'\breact(?:js|\.js)?\b','TypeScript':r'\btypescript\b','Kafka':r'\bkafka\b','Redis':r'\bredis\b','SQL':r'\b(sql|mysql|postgresql|postgres|mssql|sql server|mariadb)\b','Vert.x':r'\bvert\.x\b','Microservices':r'\bmicroservices?\b','Python':r'\bpython\b','Go':r'\bgolang\b|\bgo programming\b','AWS':r'\baws\b','JavaScript':r'\bjavascript\b'}
-def experience(title, description):
+SKILLS.update(EXTRA_SKILLS)
+
+def experience(title, description, target=(3,4)):
     candidates=[]
     for m in EXP.finditer(title+'\n'+description):
         s=title+'\n'+description; start=max(s.rfind('\n',0,m.start())+1,m.start()-100,0); end=min([x for x in [s.find('\n',m.end()),m.end()+120,len(s)] if x>=0]); line=s[start:end]
@@ -45,7 +48,7 @@ def experience(title, description):
     if not candidates: return 'Unknown',None,None,''
     broad=[x for x in candidates if x[3]] or candidates
     low,high,evidence,_=max(broad,key=lambda x:x[0])
-    if low>4 or (high is not None and high<3): return 'Outside',low,high,evidence
+    if low>target[1] or (high is not None and high<target[0]): return 'Outside',low,high,evidence
     return 'Match',low,high,evidence
 
 def geography(location, workplace, desc):
@@ -78,10 +81,10 @@ def normalize(provider,company,token,j):
     if not title or not key or not safe_url(url) or not ROLE.search(title) or EXCLUDE.search(title): return None
     mode,eligible,geo_evidence=geography(loc,workplace,desc)
     if not mode: return None
-    exp,low,high,evidence=experience(title,desc)
+    exp,low,high,evidence=experience(title,desc,target=(2,5))
     if exp=='Outside': return None
-    skills=[s for s,p in SKILLS.items() if re.search(p,title+' '+desc,re.I)]
-    return dict(id=f'{provider}:{token}:{key}',company=company,title=title,location=loc or 'Not stated',mode=mode,eligibility=eligible,geoEvidence=geo_evidence,experience=exp,low=low,high=high,expEvidence=evidence,skills=skills,skillScanVersion=2,skillDataAvailable=bool(desc.strip()),url=url,career=career,posted=posted,dateKind=('Last published' if provider=='ashby' else 'Posted') if posted else None,updated=updated,firstSeen=TODAY(),provider=provider,stale=False,compensation=extract(provider,j,desc),compensationScanVersion=2)
+    profile=profile_evidence(title,desc,SKILLS)
+    return dict(id=f'{provider}:{token}:{key}',company=company,title=title,location=loc or 'Not stated',mode=mode,eligibility=eligible,geoEvidence=geo_evidence,experience=exp,low=low,high=high,expEvidence=evidence,skillScanVersion=2,employmentType=employment(title,desc,j),url=url,career=career,posted=posted,dateKind=('Last published' if provider=='ashby' else 'Posted') if posted else None,updated=updated,firstSeen=TODAY(),provider=provider,stale=False,compensation=extract(provider,j,desc),compensationScanVersion=2,**profile)
 
 def get(url):
     req=urllib.request.Request(url,headers={'User-Agent':'IndiaJobRadar/1.0 (public job boards; low frequency)','Accept':'application/json'})

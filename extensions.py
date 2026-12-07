@@ -13,6 +13,7 @@ from html.parser import HTMLParser
 from urllib.parse import urlparse, urljoin, quote, urlencode
 from pathlib import Path
 from compensation import extract
+from job_profile import evidence as profile_evidence, employment
 from crawl import ROLE, EXCLUDE, INDIA, clean, date, geography, experience, SKILLS, TODAY, safe_url, fetch as ats_fetch
 
 ROOT=Path(__file__).resolve().parent
@@ -73,15 +74,15 @@ def normalize(provider,token,company,title,loc,mode,desc,url,posted=None,career=
     desc=clean(desc or "")
     work,elig,evidence=geography(loc,mode,desc)
     if not work: return None
-    exp,low,high,exp_evidence=experience(title,desc)
+    exp,low,high,exp_evidence=experience(title,desc,target=(2,5))
     if exp=="Outside": return None
-    skills=[s for s,p in SKILLS.items() if re.search(p,title+" "+desc,re.I)]
+    profile=profile_evidence(title,desc,SKILLS)
     key=identifier or hashlib.sha256(url.encode()).hexdigest()[:24]
     return dict(id=f"{provider}:{token}:{key}",company=company,title=title,location=loc or "Not stated",
       mode=work,eligibility=elig,geoEvidence=evidence,experience=exp,low=low,high=high,
-      expEvidence=exp_evidence,skills=skills,skillScanVersion=2,skillDataAvailable=bool(desc.strip()),url=url,career=career or "",posted=date(posted),
+      expEvidence=exp_evidence,skillScanVersion=2,employmentType=employment(title,desc,pay_data),url=url,career=career or "",posted=date(posted),
       dateKind=date_kind if date(posted) else None,updated=None,firstSeen=TODAY(),provider=provider,
-      stale=False,sourceName=source or "Employer career page",directEmployer=provider!="jobicy",compensation=extract(provider,pay_data or {},desc),compensationScanVersion=2)
+      stale=False,sourceName=source or "Employer career page",directEmployer=provider!="jobicy",compensation=extract(provider,pay_data or {},desc),compensationScanVersion=2,**profile)
 
 def workday(company,token):
     tenant,shard,site=token.split(".",2)
@@ -110,7 +111,7 @@ def workday(company,token):
                 url=info.get("externalUrl") or host+"/"+site+path
                 j=normalize("workday",token,company,info.get("title") or title,location or loc,
                     info.get("remoteType") or "",info.get("jobDescription",""),url,info.get("startDate"),
-                    host+"/"+site,info.get("jobReqId") or path)
+                    host+"/"+site,info.get("jobReqId") or path,pay_data=info)
                 if j: jobs.append(j)
                 time.sleep(.25)
             offset+=len(rows)
@@ -139,7 +140,7 @@ def smartrecruiters(company,token):
             location=join_text(dl.get("city"),dl.get("region"),dl.get("country"),"India" if str(dl.get("country","")).lower()=="in" else "")
             url=detail.get("postingUrl") or f"https://jobs.smartrecruiters.com/{quote(token)}/{ident}"
             j=normalize("smartrecruiters",token,company,title,location,"remote" if dl.get("remote") else "",desc,url,
-                        detail.get("releasedDate") or row.get("releasedDate"),f"https://jobs.smartrecruiters.com/{quote(token)}",ident)
+                        detail.get("releasedDate") or row.get("releasedDate"),f"https://jobs.smartrecruiters.com/{quote(token)}",ident,pay_data=detail)
             if j: jobs.append(j)
             time.sleep(.3)
         offset+=len(rows)
@@ -164,7 +165,7 @@ def workable(company,token):
         desc=join_text(row.get("description"),row.get("requirements"))
         url=row.get("url") or row.get("application_url") or ""
         j=normalize("workable",token,company,row.get("title",""),location,mode,desc,url,
-                    row.get("published_at"),f"https://apply.workable.com/{token}",row.get("shortcode") or row.get("id"))
+                    row.get("published_at"),f"https://apply.workable.com/{token}",row.get("shortcode") or row.get("id"),pay_data=row)
         if j: jobs.append(j)
     return jobs,len(rows)
 
@@ -176,7 +177,7 @@ def recruitee(company,token):
         j=normalize("recruitee",token,company,row.get("title",""),loc,
                     str(row.get("workplace_type") or ("remote" if row.get("remote") else "")).replace("_","-"),
                     join_text(row.get("description"),row.get("requirements")),row.get("careers_url") or "",
-                    row.get("published_at"),f"https://{token}.recruitee.com/",row.get("id"))
+                    row.get("published_at"),f"https://{token}.recruitee.com/",row.get("id"),pay_data=row)
         if j: jobs.append(j)
     return jobs,len(rows)
 
