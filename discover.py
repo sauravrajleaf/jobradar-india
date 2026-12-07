@@ -20,7 +20,7 @@ from collections import defaultdict, Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
-from crawl import fetch
+from extensions import fetch, extra_catalog, PROVIDERS as EXTRA_PROVIDERS
 
 ROOT = Path(__file__).resolve().parent
 DIRECTORY = "https://raw.githubusercontent.com/fyrosofttech/lastroundai-hiring-data/main/ats-directory/lastroundai-ats-company-directory-2026-08.csv"
@@ -28,7 +28,7 @@ STATE = ROOT / "source_health.json"
 CACHE = ROOT / "directory.csv"
 ACTIVE = ROOT / "active_sources.json"
 DATA = ROOT / "site" / "jobs.js"
-PROVIDERS = {"greenhouse", "lever", "ashby"}
+PROVIDERS = {"greenhouse", "lever", "ashby"} | EXTRA_PROVIDERS
 MAX_ACTIVE = 1000
 DISCOVERY_BATCH = 180
 REFRESH_BATCH = 220
@@ -114,6 +114,8 @@ def active_keys(items, health, limit=MAX_ACTIVE):
     return sorted(keys,key=lambda k:board_rank(k,items[k],health))[:limit]
 
 def due_interval(h):
+    if h.get("provider") in ("jobicy","custom"): return DAY if h.get("status")=="Failed" else 21600
+    if h.get("provider") in ("workday","smartrecruiters","workable","recruitee"): return DAY if h.get("status")=="Failed" else max(3600,INTERVALS.get(h.get("priority"),21600))
     return INTERVALS["failed"] if h.get("status")=="Failed" else INTERVALS.get(h.get("priority"),21600)
 
 def due_keys(active,health,now,budget=REFRESH_BATCH):
@@ -153,11 +155,14 @@ def scan(k,item,old_jobs,health,now):
             prev=old_by_id.get(j["id"],{})
             j["firstSeen"]=prev.get("firstSeen",j["firstSeen"])
             j["firstSeenAt"]=prev.get("firstSeenAt") or (prev["firstSeen"]+"T00:00:00+00:00" if prev.get("firstSeen") else now_iso(now))
-        h={"status":"OK","last_checked":now,"last_success":now,"priority":priority(jobs),"scanned":count,"matches":len(jobs)}
+        h={"provider":item["provider"],"status":"OK","last_checked":now,"last_success":now,"priority":priority(jobs),"scanned":count,"matches":len(jobs)}
+        if item["provider"]=="custom":
+            seen={j["id"] for j in jobs}
+            jobs.extend(dict(j,stale=True) for j in old_jobs if j["id"] not in seen)
         return k,jobs,h
     except Exception as e:
         jobs=[dict(j,stale=True) for j in old_jobs]
-        h=dict(health,status="Failed",last_checked=now,scanned=0,matches=len(jobs),error=f"{type(e).__name__}: {e}"[:220])
+        h=dict(health,provider=item["provider"],status="Failed",last_checked=now,scanned=0,matches=len(jobs),error=f"{type(e).__name__}: {e}"[:220])
         return k,jobs,h
 
 def main():
@@ -165,7 +170,8 @@ def main():
     state=read_json(STATE,{"boards":{}})
     health=state.setdefault("boards",{})
     directory=load_directory(state,now)
-    items=catalog(read_json(ROOT/"sources.json",{}),directory)
+    extra=extra_catalog(state,now)
+    items=catalog(read_json(ROOT/"sources.json",{}),{**extra,**directory})
     if not items: raise RuntimeError("No candidate boards")
     old=old_payload()
     old_by_id={j["id"]:j for j in old["jobs"]}
@@ -217,11 +223,11 @@ def main():
     health={k:v for k,v in health.items() if k in items}
     state["boards"]=health
     tiers=Counter(health.get(k,{}).get("priority","other") for k in active if health.get(k,{}).get("status")=="OK")
-    stats=dict(directoryCandidates=len(directory),totalCandidates=len(items),
+    stats=dict(directoryCandidates=len(directory),secondaryCandidates=len(extra),totalCandidates=len(items),
         checked=len(health),verified=sum(bool(h.get("last_success")) for h in health.values()),
         active=len(active),activeHealthy=sum(health.get(k,{}).get("status")=="OK" for k in active),
         activeLimit=MAX_ACTIVE,attemptedThisRun=len(selected),successThisRun=success,failedThisRun=failed,
-        discoveredThisRun=len(discovery),tiers=dict(tiers),directoryError=state.get("directory_error",""),
+        discoveredThisRun=len(discovery),tiers=dict(tiers),providerHealth={p:sum(s["provider"]==p and s["status"]=="OK" for s in statuses) for p in sorted(PROVIDERS)},directoryError=state.get("directory_error",""),
         lastRun=now_iso(now))
     payload=dict(kind="crawl",updatedAt=now_iso(now),jobs=list(unique.values()),
                  sources=sorted(statuses,key=lambda s:(s["company"].lower(),s["provider"])),discovery=stats)

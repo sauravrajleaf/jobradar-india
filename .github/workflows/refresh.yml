@@ -31,6 +31,7 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add site/jobs.js source_health.json active_sources.json
           if [ -f directory.csv ]; then git add directory.csv; fi
+          if [ -f secondary_directory.json ]; then git add secondary_directory.json; fi
           if ! git diff --cached --quiet; then
             git commit -m 'Refresh career listings'
             git push
