@@ -7,6 +7,7 @@ import json
 import re
 import time
 import urllib.request
+import urllib.error
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -83,7 +84,17 @@ def normalize(provider,company,token,j):
 
 def get(url):
     req=urllib.request.Request(url,headers={'User-Agent':'IndiaJobRadar/1.0 (public job boards; low frequency)','Accept':'application/json'})
-    with urllib.request.urlopen(req,timeout=22) as r: return json.load(r)
+    for attempt in range(2):
+        try:
+            with urllib.request.urlopen(req,timeout=15) as r: return json.load(r)
+        except urllib.error.HTTPError as exc:
+            if attempt or exc.code not in (429,500,502,503,504): raise
+            try: delay = min(12,max(2,int(exc.headers.get("Retry-After","3"))))
+            except ValueError: delay=3
+            time.sleep(delay)
+        except (urllib.error.URLError,TimeoutError):
+            if attempt: raise
+            time.sleep(2)
 def fetch(provider,company,token):
     if provider=='greenhouse': data=get(f'https://boards-api.greenhouse.io/v1/boards/{token}/jobs?content=true')['jobs']
     elif provider=='ashby': data=get(f'https://api.ashbyhq.com/posting-api/job-board/{token}')['jobs']
