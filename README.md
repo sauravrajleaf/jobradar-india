@@ -1,0 +1,30 @@
+# JobRadar India
+Remote-first software engineering job tracker for candidates with 3–4 years of experience in India.
+
+## Quick preview
+Open `site/index.html` in a browser with `site/jobs.js` in the same folder. Starter listings were collected from indexed employer pages on December 7, 2026; they are not live-verified. Missing employer posting dates are deliberately left blank. Skills in the seed are partial.
+
+## Free deployment via GitHub Pages
+1. Create a **public** GitHub repository named `jobradar-india` (no initial README needed).
+2. Upload the contents of this project, including the hidden `.github/workflows/refresh.yml` directory. Using Git is the most reliable option:
+   ```sh
+   git init -b main
+   git add .
+   git commit -m "Initial JobRadar website"
+   git remote add origin https://github.com/YOUR_USERNAME/jobradar-india.git
+   git push -u origin main
+   ```
+3. Repository Settings → Pages → Build and deployment → Source → GitHub Actions. Confirm Actions are enabled. In Settings → Actions → General, allow the workflow its required permissions if restricted. The workflow uses contents:write, pages:write and id-token:write.
+4. Actions → Refresh and publish JobRadar → Run workflow. After successful deployment, the Pages URL is shown under Settings → Pages and in the deployment job. Expected URL: `https://YOUR_USERNAME.github.io/jobradar-india/` (not a live link until deployed).
+
+The schedule runs four times daily at 01:17, 07:17, 13:17 and 19:17 UTC (06:47, 12:47, 18:47 and 00:47 IST). GitHub may delay scheduled workflows or disable them after prolonged inactivity. No paid API key is needed; public repositories can use GitHub-hosted standard runners and Pages subject to GitHub terms and quotas. Use a private deployment if you need private job data; the public website itself does not upload application status.
+
+## Local crawler
+`python -m unittest -v` and `python crawl.py` (Python 3.12+; standard library only). Internet access is needed to fetch the job feeds. The candidate boards in sources.json are a configurable starting set, not an exhaustive index or a guarantee that all feeds are active. Add employer board tokens under greenhouse, lever or ashby. Workday and custom career pages require additional adapters. Failed sources are flagged, previous listings retained as stale and hidden by default; a complete failure prevents overwriting the previous dataset. The crawler is read-only, uses public posting APIs, and does not apply to jobs.
+
+## Filtering and limitations
+- India location or explicit India hiring language qualifies a remote role; explicitly restricted locations are excluded. Worldwide listings are included only with explicit worldwide location, but local contracting restrictions may still apply. Generic APAC or remote is unverified and hidden by default. Office mode can be unspecified rather than assumed.
+- Experience parsing is heuristic. A stated range overlapping 3–4 years or a minimum up to 4 years qualifies. Unknown experience is hidden by default. Review the employer description for mandatory skills, seniority and eligibility. A 4+ years listing may be a stretch for a 3-year candidate. Keyword fit is not a probability of selection.
+- Posting dates are shown only if supplied by the source; Ashby last-published is labeled. First-seen dates are tracked separately. Missing dates remain unknown. Closed listings disappear after successful refresh, and failed feeds are not presented as fresh.
+- Applied checkboxes persist in browser localStorage; export/import backs them up. No account or cross-device synchronization is configured. No personal data is committed to GitHub by the site.
+- Source tokens and end-to-end live deployment have not been tested in this environment; individual source failures are visible in the dashboard.
