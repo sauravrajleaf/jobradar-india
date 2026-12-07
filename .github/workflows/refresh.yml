@@ -1,0 +1,55 @@
+name: Refresh and publish JobRadar
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 1,7,13,19 * * *'
+  push:
+    branches: [main]
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: jobradar-pages
+  cancel-in-progress: false
+jobs:
+  crawl:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test filters
+        run: python -m unittest -v
+      - name: Fetch public career feeds
+        run: python crawl.py
+      - name: Preserve first-seen dates for next run
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add site/jobs.js
+          if ! git diff --cached --quiet; then
+            git commit -m 'Refresh career listings'
+            git push
+          fi
+      - uses: actions/configure-pages@v5
+      - name: Preserve existing website URL
+        run: |
+          mkdir -p _publish/site
+          cp index.html _publish/
+          cp site/index.html site/jobs.js _publish/site/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _publish
+  deploy:
+    needs: crawl
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4
